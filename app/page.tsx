@@ -90,7 +90,7 @@ export default function Home() {
   return (
     <div>
       {/* ─── HERO ─── */}
-      <section className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black">
+      <section className="relative flex min-h-[58svh] sm:min-h-[64svh] items-center justify-center overflow-hidden bg-black pt-28 pb-12">
 
         {/* Inele pulsatoare — staggered, se repeta */}
         {[0, 0.55, 1.1].map((ringDelay, i) => (

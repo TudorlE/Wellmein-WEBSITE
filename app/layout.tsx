@@ -5,6 +5,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ScrollActivityWatcher from "@/components/ScrollActivityWatcher";
 import LanguageProvider from "@/components/LanguageProvider";
+import PlayerProvider from "@/components/PlayerProvider";
 
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
@@ -48,10 +49,12 @@ export default function RootLayout({
     <html lang="en" className={`${spaceGrotesk.variable} antialiased`}>
       <body className="min-h-screen bg-black text-white">
         <LanguageProvider>
-          <ScrollActivityWatcher />
-          <Navbar />
-          {children}
-          <Footer />
+          <PlayerProvider>
+            <ScrollActivityWatcher />
+            <Navbar />
+            {children}
+            <Footer />
+          </PlayerProvider>
         </LanguageProvider>
       </body>
     </html>

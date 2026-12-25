@@ -36,6 +36,8 @@ const translations: Record<Lang, Record<string, string>> = {
 
     "music.categories.music": "Music",
     "music.categories.instrumentals": "Instrumentals",
+    "music.playlist": "Playlist",
+    "music.nowPlaying": "Now playing",
 
     "contact.title": "Contact us",
     "contact.general": "General Enquiries",
@@ -101,6 +103,8 @@ const translations: Record<Lang, Record<string, string>> = {
 
     "music.categories.music": "Muzică",
     "music.categories.instrumentals": "Instrumentale",
+    "music.playlist": "Listă de redare",
+    "music.nowPlaying": "Se redă acum",
 
     "contact.title": "Contactează-ne",
     "contact.general": "Cereri Generale",
@@ -166,6 +170,8 @@ const translations: Record<Lang, Record<string, string>> = {
 
     "music.categories.music": "Музыка",
     "music.categories.instrumentals": "Инструменталы",
+    "music.playlist": "Плейлист",
+    "music.nowPlaying": "Сейчас играет",
 
     "contact.title": "Свяжитесь с нами",
     "contact.general": "Общие Запросы",

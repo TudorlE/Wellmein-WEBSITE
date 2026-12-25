@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
 import { useLanguage } from "@/components/LanguageProvider";
+import NavPlayerControls from "@/components/NavPlayerControls";
 
 const navLinks = [
   { href: "#services", key: "nav.services" },
@@ -93,7 +94,7 @@ export default function Navbar() {
                     onHoverEnd={() => setActiveLink("")}
                     whileHover={{ y: -2, scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    className="relative px-6 py-2.5 text-base font-semibold text-zinc-100 transition-colors duration-200 rounded-full"
+                    className="relative px-4 xl:px-6 py-2.5 text-base font-semibold text-zinc-100 transition-colors duration-200 rounded-full"
                   >
                     {activeLink === link.href && (
                       <motion.span
@@ -105,6 +106,15 @@ export default function Navbar() {
                     <span className="relative z-10 tracking-wide">{t(link.key)}</span>
                   </motion.a>
                 ))}
+                <motion.div
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.12 + navLinks.length * 0.07, duration: 0.45 }}
+                  className="hidden lg:flex items-center gap-2"
+                >
+                  <span className="mx-1 h-6 w-px bg-white/15" />
+                  <NavPlayerControls />
+                </motion.div>
               </div>
             </div>
 
@@ -180,6 +190,15 @@ export default function Navbar() {
                 {t(link.key)}
               </motion.a>
             ))}
+
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 + navLinks.length * 0.07, duration: 0.35 }}
+              className="mt-2 rounded-3xl border border-white/10 bg-white/[0.04] px-6 py-4"
+            >
+              <NavPlayerControls variant="mobile" onNavigate={() => setMobileOpen(false)} />
+            </motion.div>
 
             <div className="mt-2 flex items-center gap-3">
               {LANGS.map((item) => (

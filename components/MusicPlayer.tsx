@@ -9,89 +9,76 @@ import {
 } from "framer-motion";
 import Image from "next/image";
 import { useLanguage } from "@/components/LanguageProvider";
-
-interface Track {
-  title: string;
-  artist: string;
-  src: string;
-  cover?: string;
-  gradient: string;
-}
-
-const CATEGORIES: { id: string; label: string; tracks: Track[] }[] = [
-  {
-    id: "music",
-    label: "music.categories.music",
-    tracks: [
-      {
-        title: "Chișinău de Seară",
-        artist: "Tudo Taru x Wellmein",
-        src: "/Music/Chisinaul de seara master1.wav",
-        cover: "/Music/Chisinau de seara Artwork.jpg",
-        gradient: "linear-gradient(135deg,#0a0a1a 0%,#1a1a3e 50%,#f59e0b 100%)",
-      },
-      {
-        title: "ALTFEL",
-        artist: "TUDO TARU x LYNA",
-        src: "/Music/TUDO TARU x LYNA - ALTFEL WAV.wav",
-        cover: "/Music/altfel.jpg",
-        gradient: "linear-gradient(135deg,#2f1700 0%,#7a2f00 45%,#d97706 100%)",
-      },
-      {
-        title: "HMP",
-        artist: "WELLMEIN x MAX CARA",
-        src: "/Music/HMP Master Final MPEG 2.mp3",
-        cover: "/Music/HMP.jpg",
-        gradient: "linear-gradient(135deg,#0f172a 0%,#1e3a5f 50%,#0ea5e9 100%)",
-      },
-    ],
-  },
-  {
-    id: "instrumentals",
-    label: "music.categories.instrumentals",
-    tracks: [
-      {
-        title: "SMOKEY",
-        artist: "WELLMEIN",
-        src: "/Music/SMOKEY TAG.mp3",
-        cover: "/Music/Smokey.jpg",
-        gradient: "linear-gradient(135deg,#1c1917 0%,#57534e 50%,#e7e5e4 100%)",
-      },
-      {
-        title: "HELLIO",
-        artist: "WELLMEIN",
-        src: "/Music/HELLIO TAG.mp3",
-        cover: "/Music/bfb2adba17077100c312afd80603bb6a.jpg",
-        gradient: "linear-gradient(135deg,#1c0a00 0%,#7c2d12 50%,#f97316 100%)",
-      },
-      {
-        title: "VIP",
-        artist: "WELLMEIN",
-        src: "/Music/VIP_Cardi_x_Minaj_Type_Beat_Freestyle_RapTrap_Instrumental_2023.mp3",
-        cover: "/Music/a439e2649c62af844b1b3bb71982dea0.jpg",
-        gradient: "linear-gradient(135deg,#1a0000 0%,#7f0000 50%,#e00000 100%)",
-      },
-    ],
-  },
-];
+import { CATEGORIES, usePlayer, type Track } from "@/components/PlayerProvider";
+import { PauseIcon, PlayIcon, VolumeControl } from "@/components/PlayerIcons";
 
 function fmt(s: number) {
   if (!s || isNaN(s)) return "0:00";
   return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 }
 
+/** Reads each track's duration from its metadata (no full download). */
+function useTrackDurations(tracks: Track[]) {
+  const [durations, setDurations] = useState<Record<string, number>>({});
+  useEffect(() => {
+    const probes = tracks.map((tr) => {
+      const a = new Audio();
+      a.preload = "metadata";
+      a.onloadedmetadata = () =>
+        setDurations((d) => ({ ...d, [tr.src]: a.duration }));
+      a.src = tr.src;
+      return a;
+    });
+    return () => {
+      probes.forEach((a) => {
+        a.onloadedmetadata = null;
+        a.removeAttribute("src");
+        a.load();
+      });
+    };
+  }, [tracks]);
+  return durations;
+}
+
+function EqualizerBars() {
+  return (
+    <span className="flex items-end gap-[2px] h-3.5">
+      {[0, 1, 2].map((i) => (
+        <motion.span
+          key={i}
+          className="w-[3px] rounded-full bg-white"
+          animate={{ height: ["30%", "100%", "50%", "85%", "30%"] }}
+          transition={{ duration: 1 + i * 0.2, repeat: Infinity, ease: "easeInOut", delay: i * 0.15 }}
+        />
+      ))}
+    </span>
+  );
+}
+
 export default function MusicPlayer() {
   const { t } = useLanguage();
-  const [catIdx, setCatIdx] = useState(0);
-  const [trackIdx, setTrackIdx] = useState(0);
-  const [direction, setDirection] = useState(1);
-  const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const {
+    audioRef,
+    catIdx,
+    trackIdx,
+    track,
+    direction,
+    playing,
+    progress,
+    duration,
+    togglePlay,
+    next,
+    prev,
+    selectTrack,
+    switchCategory,
+    setProgress,
+    draggingSeekRef,
+    toggleMute,
+  } = usePlayer();
   const [isDraggingSeek, setIsDraggingSeek] = useState(false);
-  const audioRef = useRef<HTMLAudioElement>(null);
+  const [hoverPct, setHoverPct] = useState<number | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
-  const draggingSeekRef = useRef(false);
   const touchStartX = useRef(0);
 
   const mouseX = useMotionValue(0);
@@ -100,58 +87,8 @@ export default function MusicPlayer() {
   const rotateY = useTransform(mouseX, [-0.5, 0.5], [-7, 7]);
 
   const category = CATEGORIES[catIdx];
-  const track = category.tracks[trackIdx];
+  const durations = useTrackDurations(category.tracks);
   const useTopOfCover = track.cover?.includes("Smokey.jpg");
-
-  // when track/category changes, reset and resume if playing
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.load();
-    setProgress(0);
-    setDuration(0);
-    if (playing && track.src) {
-      audio.play().catch(() => setPlaying(false));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackIdx, catIdx]);
-
-  // play/pause toggle
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (playing) audio.play().catch(() => setPlaying(false));
-    else audio.pause();
-  }, [playing]);
-
-  const changeTrack = useCallback(
-    (newIdx: number, dir: number) => {
-      setDirection(dir);
-      setTrackIdx(newIdx);
-    },
-    []
-  );
-
-  const prev = () =>
-    changeTrack((trackIdx - 1 + category.tracks.length) % category.tracks.length, -1);
-  const next = () =>
-    changeTrack((trackIdx + 1) % category.tracks.length, 1);
-
-  const switchCategory = (i: number) => {
-    setDirection(i > catIdx ? 1 : -1);
-    setCatIdx(i);
-    setTrackIdx(0);
-    setPlaying(false);
-    setProgress(0);
-  };
-
-  const onTimeUpdate = () => {
-    if (draggingSeekRef.current) return;
-    const a = audioRef.current;
-    if (!a || !a.duration) return;
-    setProgress(a.currentTime / a.duration);
-    setDuration(a.duration);
-  };
 
   const seekToClientX = useCallback((clientX: number) => {
     const a = audioRef.current;
@@ -161,7 +98,7 @@ export default function MusicPlayer() {
     const pct = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
     a.currentTime = pct * a.duration;
     setProgress(pct);
-  }, []);
+  }, [audioRef, setProgress]);
 
   const seek = (e: React.MouseEvent<HTMLDivElement>) => {
     seekToClientX(e.clientX);
@@ -176,7 +113,7 @@ export default function MusicPlayer() {
   const stopSeekDrag = useCallback(() => {
     draggingSeekRef.current = false;
     setIsDraggingSeek(false);
-  }, []);
+  }, [draggingSeekRef]);
 
   useEffect(() => {
     if (!isDraggingSeek) return;
@@ -202,6 +139,54 @@ export default function MusicPlayer() {
       window.removeEventListener("touchend", stopSeekDrag);
     };
   }, [isDraggingSeek, seekToClientX, stopSeekDrag]);
+
+  // Keyboard shortcuts, active while the player is on screen
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+    let inView = false;
+    const io = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+    }, { threshold: 0.3 });
+    io.observe(section);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (!inView || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
+      const a = audioRef.current;
+      switch (e.key) {
+        case " ":
+          e.preventDefault();
+          togglePlay();
+          break;
+        case "ArrowRight":
+          e.preventDefault();
+          if (e.shiftKey) next();
+          else if (a && a.duration) a.currentTime = Math.min(a.duration, a.currentTime + 5);
+          break;
+        case "ArrowLeft":
+          e.preventDefault();
+          if (e.shiftKey) prev();
+          else if (a) a.currentTime = Math.max(0, a.currentTime - 5);
+          break;
+        case "m":
+        case "M":
+          toggleMute();
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      io.disconnect();
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [audioRef, togglePlay, next, prev, toggleMute]);
+
+  const onBarHover = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setHoverPct(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)));
+  };
 
   const onMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -260,7 +245,7 @@ export default function MusicPlayer() {
   };
 
   return (
-    <section className="relative bg-black py-20 px-4 overflow-hidden" id="player">
+    <section ref={sectionRef} className="relative bg-black py-20 px-4 overflow-hidden scroll-mt-6" id="player">
       {/* Full-section blurred cover background */}
       <AnimatePresence mode="wait">
         <motion.div
@@ -349,19 +334,123 @@ export default function MusicPlayer() {
             onTouchStart={onTouchStart}
             onTouchEnd={onTouchEnd}
           >
+            {/* Playlist */}
+            <div className="border-b border-white/[0.08] px-4 sm:px-6 pt-5 pb-4">
+              <div className="px-2 mb-2 flex items-center justify-between">
+                <p className="text-[11px] font-bold tracking-[0.2em] uppercase text-white/35">
+                  {t("music.playlist")} · {t(category.label)}
+                </p>
+                <p className="text-[11px] font-semibold text-white/25 tabular-nums">
+                  {trackIdx + 1} / {category.tracks.length}
+                </p>
+              </div>
+              <motion.ul
+                key={`list-${catIdx}`}
+                className="flex flex-col gap-1"
+                initial="hidden"
+                animate="show"
+                variants={{ hidden: {}, show: { transition: { staggerChildren: 0.06 } } }}
+              >
+                {category.tracks.map((tr, i) => {
+                  const isCurrent = i === trackIdx;
+                  return (
+                    <motion.li
+                      key={tr.src}
+                      variants={{
+                        hidden: { opacity: 0, y: 12 },
+                        show: { opacity: 1, y: 0, transition: { duration: 0.35 } },
+                      }}
+                    >
+                      <motion.button
+                        type="button"
+                        onClick={() => selectTrack(i)}
+                        whileHover={{ x: 4 }}
+                        whileTap={{ scale: 0.98 }}
+                        transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                        className={`group relative w-full flex items-center gap-3 rounded-2xl px-2 py-2 text-left overflow-hidden transition-colors ${
+                          isCurrent ? "bg-white/[0.08]" : "hover:bg-white/[0.05]"
+                        }`}
+                      >
+                        <span className="w-5 flex justify-center text-xs font-semibold text-white/35 tabular-nums">
+                          {isCurrent && playing ? (
+                            <EqualizerBars />
+                          ) : (
+                            <>
+                              <span className="group-hover:hidden">{i + 1}</span>
+                              <PlayIcon size={14} className="hidden group-hover:block text-white" />
+                            </>
+                          )}
+                        </span>
+                        <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg">
+                          {tr.cover ? (
+                            <Image
+                              src={tr.cover}
+                              alt=""
+                              fill
+                              sizes="40px"
+                              className="object-cover transition-transform duration-300 group-hover:scale-110"
+                            />
+                          ) : (
+                            <span className="absolute inset-0" style={{ background: tr.gradient }} />
+                          )}
+                          {isCurrent && (
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white">
+                              {playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
+                            </span>
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span
+                            className={`block truncate text-sm font-bold ${
+                              isCurrent ? "text-white" : "text-white/80"
+                            }`}
+                          >
+                            {tr.title}
+                          </span>
+                          <span className="block truncate text-[11px] font-semibold tracking-[0.15em] uppercase text-white/35">
+                            {tr.artist}
+                          </span>
+                        </span>
+                        <span className="text-xs font-medium text-white/35 tabular-nums">
+                          {isCurrent && progress > 0
+                            ? `${fmt(progress * duration)} / ${fmt(durations[tr.src] ?? duration)}`
+                            : fmt(durations[tr.src] ?? 0)}
+                        </span>
+                        {/* progress of the current track along the row */}
+                        {isCurrent && (
+                          <span
+                            className="absolute left-0 bottom-0 h-[2px] bg-white/60"
+                            style={{ width: `${progress * 100}%` }}
+                          />
+                        )}
+                      </motion.button>
+                    </motion.li>
+                  );
+                })}
+              </motion.ul>
+            </div>
+
             {/* Cover */}
             <div
-              className="relative px-8 pt-8 pb-4 flex justify-center"
+              className="relative px-8 pt-7 pb-2 flex justify-center"
               style={{ perspective: "900px" }}
               onMouseMove={onMouseMove}
               onMouseLeave={onMouseLeave}
             >
               <motion.div
                 style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
-                className="relative w-full rounded-2xl overflow-hidden shadow-2xl"
+                className="group relative w-[62%] sm:w-[52%] rounded-2xl overflow-hidden shadow-2xl cursor-pointer"
+                animate={playing ? { scale: [1, 1.025, 1] } : { scale: 1 }}
+                transition={
+                  playing
+                    ? { duration: 2.4, repeat: Infinity, ease: "easeInOut" }
+                    : { type: "spring", stiffness: 300, damping: 25 }
+                }
                 whileHover={{ scale: 1.03 }}
-                transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                // square aspect ratio
+                whileTap={{ scale: 0.97 }}
+                onClick={togglePlay}
+                role="button"
+                aria-label={playing ? "Pause" : "Play"}
               >
                 <div style={{ paddingBottom: "100%", position: "relative" }}>
                   {/* Ambient behind cover */}
@@ -404,6 +493,28 @@ export default function MusicPlayer() {
                       <div className="absolute inset-0 bg-gradient-to-br from-white/15 via-transparent to-black/20" />
                     </motion.div>
                   </AnimatePresence>
+
+                  {/* Hover play/pause overlay */}
+                  <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-300 group-hover:bg-black/30 group-hover:opacity-100">
+                    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-black shadow-2xl backdrop-blur">
+                      {playing ? <PauseIcon size={26} /> : <PlayIcon size={26} style={{ marginLeft: 3 }} />}
+                    </span>
+                  </div>
+
+                  {/* "Now playing" badge */}
+                  <AnimatePresence>
+                    {playing && (
+                      <motion.span
+                        initial={{ opacity: 0, y: -8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        className="absolute left-3 top-3 z-20 flex items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-[10px] font-bold tracking-[0.2em] uppercase text-white backdrop-blur"
+                      >
+                        <EqualizerBars />
+                        {t("music.nowPlaying")}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                 </div>
               </motion.div>
             </div>
@@ -433,8 +544,10 @@ export default function MusicPlayer() {
             <div className="px-8 pt-2 pb-1">
               <div
                 ref={progressBarRef}
-                className="w-full py-3 -my-3 cursor-pointer group mb-2"
+                className="relative w-full py-3 -my-3 cursor-pointer group mb-2"
                 onClick={seek}
+                onMouseMove={onBarHover}
+                onMouseLeave={() => setHoverPct(null)}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   startSeekDrag(e.clientX);
@@ -446,7 +559,23 @@ export default function MusicPlayer() {
                 }}
                 onTouchEnd={(e) => e.stopPropagation()}
               >
-                <div className="w-full h-[3px] bg-white/10 rounded-full relative">
+                {/* Hover time tooltip */}
+                {hoverPct !== null && duration > 0 && (
+                  <span
+                    className="pointer-events-none absolute -top-6 -translate-x-1/2 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-black tabular-nums shadow-lg"
+                    style={{ left: `${hoverPct * 100}%` }}
+                  >
+                    {fmt(hoverPct * duration)}
+                  </span>
+                )}
+                <div className="w-full h-[3px] group-hover:h-[5px] transition-[height] duration-200 bg-white/10 rounded-full relative">
+                  {/* hover preview fill */}
+                  {hoverPct !== null && (
+                    <div
+                      className="absolute inset-y-0 left-0 rounded-full bg-white/20"
+                      style={{ width: `${hoverPct * 100}%` }}
+                    />
+                  )}
                 <div
                   className="h-full rounded-full relative"
                   style={{
@@ -484,7 +613,7 @@ export default function MusicPlayer() {
               <motion.button
                 whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.9 }}
-                onClick={() => setPlaying(!playing)}
+                onClick={togglePlay}
                 className="w-20 h-20 rounded-full bg-white flex items-center justify-center text-black"
                 style={{ boxShadow: "0 0 50px rgba(255,255,255,0.25)" }}
               >
@@ -516,37 +645,11 @@ export default function MusicPlayer() {
               </motion.button>
             </div>
 
-            {/* Track dots */}
-            <div className="flex justify-center gap-2 pb-7">
-              {category.tracks.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => {
-                    setDirection(i > trackIdx ? 1 : -1);
-                    setTrackIdx(i);
-                  }}
-                >
-                  <motion.div
-                    animate={{
-                      width: i === trackIdx ? 24 : 8,
-                      opacity: i === trackIdx ? 1 : 0.3,
-                    }}
-                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                    className="h-2 rounded-full bg-white"
-                  />
-                </button>
-              ))}
+            {/* Volume */}
+            <div className="flex justify-center px-10 pb-6">
+              <VolumeControl sliderClassName="w-40" />
             </div>
 
-            <audio
-              ref={audioRef}
-              src={track.src || undefined}
-              onTimeUpdate={onTimeUpdate}
-              onEnded={next}
-              onLoadedMetadata={() =>
-                setDuration(audioRef.current?.duration ?? 0)
-              }
-            />
           </div>
         </div>
       </motion.div>
